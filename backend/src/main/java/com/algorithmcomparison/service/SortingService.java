@@ -15,7 +15,7 @@ import java.util.function.Function;
  * Optimized service for executing sorting algorithms with unified data type handling.
  * 
  * @author Algorithm Comparison Team
- * @version 3.0 (Highly Optimized)
+ * @version 3.0 (Simplified - single-user)
  */
 @Service
 public class SortingService {
@@ -28,9 +28,9 @@ public class SortingService {
 
     // ==================== Public API ====================
 
-    public AlgorithmResult executeSortingAlgorithm(String sessionId, String datasetId, 
+    public AlgorithmResult executeSortingAlgorithm(String datasetId, 
                                                    String algorithmName, String sortOrder) {
-        Dataset dataset = getValidatedDataset(sessionId, datasetId);
+        Dataset dataset = getValidatedDataset(datasetId);
         SortingAlgorithm algorithm = getValidatedAlgorithm(algorithmName);
         
         // Validate algorithm supports the dataset type
@@ -52,17 +52,17 @@ public class SortingService {
         return buildResult(algorithm, dataset, metrics, isDescending);
     }
 
-    public List<AlgorithmResult> compareAlgorithms(String sessionId, String datasetId, 
+    public List<AlgorithmResult> compareAlgorithms(String datasetId, 
                                                     List<String> algorithmNames, String sortOrder) {
-        System.out.println("DEBUG: compareAlgorithms - session=" + sessionId + ", dataset=" + datasetId);
+        System.out.println("DEBUG: compareAlgorithms - dataset=" + datasetId);
         return executeWithErrorHandling(algorithmNames, alg -> 
-            executeSortingAlgorithm(sessionId, datasetId, alg, sortOrder));
+            executeSortingAlgorithm(datasetId, alg, sortOrder));
     }
 
-    public List<AlgorithmResult> compareOnMultipleDatasets(String sessionId, List<String> datasetIds, 
+    public List<AlgorithmResult> compareOnMultipleDatasets(List<String> datasetIds, 
                                                            List<String> algorithmNames, String sortOrder) {
         return datasetIds.stream()
-            .flatMap(id -> compareAlgorithms(sessionId, id, algorithmNames, sortOrder).stream())
+            .flatMap(id -> compareAlgorithms(id, algorithmNames, sortOrder).stream())
             .toList();
     }
 
@@ -142,8 +142,8 @@ public class SortingService {
 
     // ==================== Helper Methods ====================
 
-    private Dataset getValidatedDataset(String sessionId, String datasetId) {
-        Dataset dataset = datasetService.getDataset(sessionId, datasetId);
+    private Dataset getValidatedDataset(String datasetId) {
+        Dataset dataset = datasetService.getDataset(datasetId);
         if (dataset == null) {
             throw new IllegalArgumentException("Dataset not found: " + datasetId);
         }

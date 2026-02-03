@@ -7,7 +7,6 @@ import com.algorithmcomparison.model.Dataset;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
@@ -20,7 +19,7 @@ import java.util.stream.Collectors;
  * - Analyzing algorithm scalability
  * 
  * @author Algorithm Comparison Team
- * @version 1.0
+ * @version 1.0 (Simplified - single-user)
  */
 @Service
 public class BenchmarkService {
@@ -29,8 +28,8 @@ public class BenchmarkService {
     private final SortingService sortingService;
     private final SearchingService searchingService;
 
-    // In-memory storage for benchmark reports (session-based)
-    private final Map<String, Map<String, BenchmarkReport>> sessionReportStore = new ConcurrentHashMap<>();
+    // Simple in-memory storage for benchmark reports
+    private final Map<String, BenchmarkReport> reportStore = new HashMap<>();
 
     /**
      * Constructor with dependency injection.
@@ -51,14 +50,13 @@ public class BenchmarkService {
      * Runs a comprehensive benchmark for sorting algorithms.
      * Tests algorithms across multiple dataset sizes.
      * 
-     * @param sessionId The user's session ID
      * @param algorithmNames List of algorithms to benchmark
      * @param datasetSizes List of dataset sizes to test
      * @param datasetType Type of dataset (RANDOM, SORTED, REVERSE_SORTED)
      * @param dataType Data type (INTEGER or STRING)
      * @return BenchmarkReport with all results and statistics
      */
-    public BenchmarkReport runSortingBenchmark(String sessionId, List<String> algorithmNames, 
+    public BenchmarkReport runSortingBenchmark(List<String> algorithmNames, 
                                               List<Integer> datasetSizes,
                                               String datasetType,
                                               String dataType) {
@@ -67,7 +65,7 @@ public class BenchmarkService {
         // Generate datasets for each size with benchmark naming
         List<String> datasetIds = new ArrayList<>();
         for (int size : datasetSizes) {
-            Dataset dataset = datasetService.generateBenchmarkDataset(sessionId, datasetType, size, dataType);
+            Dataset dataset = datasetService.generateBenchmarkDataset(datasetType, size, dataType);
             datasetIds.add(dataset.getId());
         }
 
@@ -76,7 +74,7 @@ public class BenchmarkService {
             for (String datasetId : datasetIds) {
                 try {
                     // Use default ascending order for benchmarks
-                    AlgorithmResult result = sortingService.executeSortingAlgorithm(sessionId, datasetId, algorithmName, "ASCENDING");
+                    AlgorithmResult result = sortingService.executeSortingAlgorithm(datasetId, algorithmName, "ASCENDING");
                     report.addResult(result);
                 } catch (Exception e) {
                     System.err.println("Benchmark error for " + algorithmName + ": " + e.getMessage());
@@ -95,52 +93,48 @@ public class BenchmarkService {
 
         report.setEndTime(System.currentTimeMillis());
         
-        // Store report in session-based store
-        Map<String, BenchmarkReport> sessionStore = sessionReportStore.computeIfAbsent(sessionId, k -> new ConcurrentHashMap<>());
-        sessionStore.put(report.getId(), report);
+        // Store report
+        reportStore.put(report.getId(), report);
         
         return report;
     }
 
     /**
-     * Runs a benchmark with default dataset sizes (backwards compatible, INTEGER only).
+     * Runs a benchmark with default dataset sizes (INTEGER only).
      * 
-     * @param sessionId The user's session ID
      * @param algorithmNames List of algorithms to benchmark
      * @param datasetType Type of dataset
      * @return BenchmarkReport
      */
-    public BenchmarkReport runSortingBenchmark(String sessionId, List<String> algorithmNames, String datasetType) {
+    public BenchmarkReport runSortingBenchmark(List<String> algorithmNames, String datasetType) {
         List<Integer> defaultSizes = Arrays.asList(10, 100, 1000, 5000);
-        return runSortingBenchmark(sessionId, algorithmNames, defaultSizes, datasetType, "INTEGER");
+        return runSortingBenchmark(algorithmNames, defaultSizes, datasetType, "INTEGER");
     }
 
     /**
-     * Runs a sorting benchmark with custom sizes (backwards compatible, INTEGER only).
+     * Runs a sorting benchmark with custom sizes (INTEGER only).
      * 
-     * @param sessionId The user's session ID
      * @param algorithmNames List of algorithms to benchmark
      * @param datasetSizes List of dataset sizes to test
      * @param datasetType Type of dataset (RANDOM, SORTED, REVERSE_SORTED)
      * @return BenchmarkReport with all results and statistics
      */
-    public BenchmarkReport runSortingBenchmark(String sessionId, List<String> algorithmNames, 
+    public BenchmarkReport runSortingBenchmark(List<String> algorithmNames, 
                                               List<Integer> datasetSizes,
                                               String datasetType) {
-        return runSortingBenchmark(sessionId, algorithmNames, datasetSizes, datasetType, "INTEGER");
+        return runSortingBenchmark(algorithmNames, datasetSizes, datasetType, "INTEGER");
     }
 
     /**
      * Runs a comprehensive benchmark for searching algorithms (INTEGER).
      * 
-     * @param sessionId The user's session ID
      * @param algorithmNames List of algorithms to benchmark
      * @param datasetSizes List of dataset sizes to test
      * @param target Target value to search for
      * @param dataType Data type (INTEGER or STRING)
      * @return BenchmarkReport
      */
-    public BenchmarkReport runSearchingBenchmark(String sessionId, List<String> algorithmNames,
+    public BenchmarkReport runSearchingBenchmark(List<String> algorithmNames,
                                                  List<Integer> datasetSizes,
                                                  int target,
                                                  String dataType) {
@@ -149,7 +143,7 @@ public class BenchmarkService {
         // Generate datasets for each size with benchmark naming
         List<String> datasetIds = new ArrayList<>();
         for (int size : datasetSizes) {
-            Dataset dataset = datasetService.generateBenchmarkDataset(sessionId, "RANDOM", size, dataType);
+            Dataset dataset = datasetService.generateBenchmarkDataset("RANDOM", size, dataType);
             datasetIds.add(dataset.getId());
         }
 
@@ -158,7 +152,7 @@ public class BenchmarkService {
             for (String datasetId : datasetIds) {
                 try {
                     AlgorithmResult result = searchingService.executeSearchingAlgorithm(
-                        sessionId, datasetId, algorithmName, target);
+                        datasetId, algorithmName, target);
                     report.addResult(result);
                 } catch (Exception e) {
                     System.err.println("Benchmark error for " + algorithmName + ": " + e.getMessage());
@@ -177,9 +171,8 @@ public class BenchmarkService {
 
         report.setEndTime(System.currentTimeMillis());
         
-        // Store report in session-based store
-        Map<String, BenchmarkReport> sessionStore = sessionReportStore.computeIfAbsent(sessionId, k -> new ConcurrentHashMap<>());
-        sessionStore.put(report.getId(), report);
+        // Store report
+        reportStore.put(report.getId(), report);
         
         return report;
     }
@@ -187,14 +180,13 @@ public class BenchmarkService {
     /**
      * Runs a comprehensive benchmark for searching algorithms (STRING).
      * 
-     * @param sessionId The user's session ID
      * @param algorithmNames List of algorithms to benchmark
      * @param datasetSizes List of dataset sizes to test
      * @param target Target string to search for
      * @param dataType Data type (should be STRING)
      * @return BenchmarkReport
      */
-    public BenchmarkReport runSearchingBenchmark(String sessionId, List<String> algorithmNames,
+    public BenchmarkReport runSearchingBenchmark(List<String> algorithmNames,
                                                  List<Integer> datasetSizes,
                                                  String target,
                                                  String dataType) {
@@ -203,7 +195,7 @@ public class BenchmarkService {
         // Generate datasets for each size with benchmark naming
         List<String> datasetIds = new ArrayList<>();
         for (int size : datasetSizes) {
-            Dataset dataset = datasetService.generateBenchmarkDataset(sessionId, "RANDOM", size, dataType);
+            Dataset dataset = datasetService.generateBenchmarkDataset("RANDOM", size, dataType);
             datasetIds.add(dataset.getId());
         }
 
@@ -212,7 +204,7 @@ public class BenchmarkService {
             for (String datasetId : datasetIds) {
                 try {
                     AlgorithmResult result = searchingService.executeSearchingAlgorithm(
-                        sessionId, datasetId, algorithmName, target);
+                        datasetId, algorithmName, target);
                     report.addResult(result);
                 } catch (Exception e) {
                     System.err.println("Benchmark error for " + algorithmName + ": " + e.getMessage());
@@ -231,26 +223,24 @@ public class BenchmarkService {
 
         report.setEndTime(System.currentTimeMillis());
         
-        // Store report in session-based store
-        Map<String, BenchmarkReport> sessionStore = sessionReportStore.computeIfAbsent(sessionId, k -> new ConcurrentHashMap<>());
-        sessionStore.put(report.getId(), report);
+        // Store report
+        reportStore.put(report.getId(), report);
         
         return report;
     }
 
     /**
-     * Runs a benchmark for searching algorithms (backwards compatible, INTEGER only).
+     * Runs a benchmark for searching algorithms (INTEGER only).
      * 
-     * @param sessionId The user's session ID
      * @param algorithmNames List of algorithms to benchmark
      * @param datasetSizes List of dataset sizes to test
      * @param target Target value to search for
      * @return BenchmarkReport
      */
-    public BenchmarkReport runSearchingBenchmark(String sessionId, List<String> algorithmNames,
+    public BenchmarkReport runSearchingBenchmark(List<String> algorithmNames,
                                                  List<Integer> datasetSizes,
                                                  int target) {
-        return runSearchingBenchmark(sessionId, algorithmNames, datasetSizes, target, "INTEGER");
+        return runSearchingBenchmark(algorithmNames, datasetSizes, target, "INTEGER");
     }
 
     /**
@@ -350,74 +340,45 @@ public class BenchmarkService {
     /**
      * Retrieves a stored benchmark report.
      * 
-     * @param sessionId The user's session ID
      * @param reportId The report ID
      * @return BenchmarkReport if found, null otherwise
      */
-    public BenchmarkReport getReport(String sessionId, String reportId) {
-        Map<String, BenchmarkReport> sessionStore = sessionReportStore.get(sessionId);
-        if (sessionStore == null) {
-            return null;
-        }
-        return sessionStore.get(reportId);
+    public BenchmarkReport getReport(String reportId) {
+        return reportStore.get(reportId);
     }
 
     /**
-     * Gets all stored benchmark reports for a session.
+     * Gets all stored benchmark reports.
      * 
-     * @param sessionId The user's session ID
-     * @return List of all reports in this session
+     * @return List of all reports
      */
-    public List<BenchmarkReport> getAllReports(String sessionId) {
-        Map<String, BenchmarkReport> sessionStore = sessionReportStore.get(sessionId);
-        if (sessionStore == null) {
-            return new ArrayList<>();
-        }
-        return new ArrayList<>(sessionStore.values());
+    public List<BenchmarkReport> getAllReports() {
+        return new ArrayList<>(reportStore.values());
     }
 
     /**
-     * Deletes a benchmark report from a session.
+     * Deletes a benchmark report.
      * 
-     * @param sessionId The user's session ID
      * @param reportId The report ID
      * @return true if deleted, false if not found
      */
-    public boolean deleteReport(String sessionId, String reportId) {
-        Map<String, BenchmarkReport> sessionStore = sessionReportStore.get(sessionId);
-        if (sessionStore == null) {
-            return false;
-        }
-        return sessionStore.remove(reportId) != null;
+    public boolean deleteReport(String reportId) {
+        return reportStore.remove(reportId) != null;
     }
 
     /**
-     * Clears all stored benchmark reports across all sessions.
+     * Clears all stored benchmark reports.
      */
     public void clearAllReports() {
-        sessionReportStore.clear();
+        reportStore.clear();
     }
 
     /**
-     * Clears all benchmark reports for a specific session.
-     * Called when a session expires.
-     * 
-     * @param sessionId The session ID to clear
-     */
-    public void clearSessionReports(String sessionId) {
-        sessionReportStore.remove(sessionId);
-    }
-
-    /**
-     * Gets the total number of reports across all sessions.
-     * Used for monitoring memory usage.
+     * Gets the total number of reports.
      * 
      * @return Total count of benchmark reports
      */
     public int getTotalReportCount() {
-        return sessionReportStore.values().stream()
-            .mapToInt(Map::size)
-            .sum();
+        return reportStore.size();
     }
 }
-

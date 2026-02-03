@@ -9,7 +9,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import jakarta.servlet.http.HttpSession;
 import java.util.List;
 import java.util.Map;
 
@@ -24,7 +23,7 @@ import java.util.Map;
  * - POST /api/results/export - Export with custom data
  * 
  * @author Algorithm Comparison Team
- * @version 2.0
+ * @version 1.0 (Simplified - single-user)
  */
 @RestController
 @RequestMapping("/api")
@@ -53,13 +52,11 @@ public class ExportController {
      * }
      * 
      * @param request Benchmark configuration
-     * @param session HTTP session for user isolation
      * @return Benchmark report
      */
     @PostMapping("/benchmark/run")
-    public ResponseEntity<BenchmarkReport> runBenchmark(@RequestBody Map<String, Object> request, HttpSession session) {
+    public ResponseEntity<BenchmarkReport> runBenchmark(@RequestBody Map<String, Object> request) {
         try {
-            String sessionId = session.getId();
             String operationType = (String) request.getOrDefault("operationType", "SORT");
             
             @SuppressWarnings("unchecked")
@@ -78,9 +75,9 @@ public class ExportController {
                 if (request.containsKey("datasetSizes")) {
                     @SuppressWarnings("unchecked")
                     List<Integer> datasetSizes = (List<Integer>) request.get("datasetSizes");
-                    report = benchmarkService.runSortingBenchmark(sessionId, algorithmNames, datasetSizes, datasetType, dataType);
+                    report = benchmarkService.runSortingBenchmark(algorithmNames, datasetSizes, datasetType, dataType);
                 } else {
-                    report = benchmarkService.runSortingBenchmark(sessionId, algorithmNames, datasetType);
+                    report = benchmarkService.runSortingBenchmark(algorithmNames, datasetType);
                 }
             } else {
                 String dataType = (String) request.getOrDefault("dataType", "INTEGER");
@@ -91,10 +88,10 @@ public class ExportController {
                 // Check if target is integer or string
                 if ("STRING".equalsIgnoreCase(dataType) && request.containsKey("targetString")) {
                     String target = (String) request.get("targetString");
-                    report = benchmarkService.runSearchingBenchmark(sessionId, algorithmNames, datasetSizes, target, dataType);
+                    report = benchmarkService.runSearchingBenchmark(algorithmNames, datasetSizes, target, dataType);
                 } else {
                     int target = (Integer) request.getOrDefault("target", 50);
-                    report = benchmarkService.runSearchingBenchmark(sessionId, algorithmNames, datasetSizes, target, dataType);
+                    report = benchmarkService.runSearchingBenchmark(algorithmNames, datasetSizes, target, dataType);
                 }
             }
             
@@ -108,13 +105,11 @@ public class ExportController {
      * Gets a specific benchmark report.
      * 
      * @param id Benchmark report ID
-     * @param session HTTP session for user isolation
      * @return Benchmark report
      */
     @GetMapping("/benchmark/results/{id}")
-    public ResponseEntity<BenchmarkReport> getBenchmarkReport(@PathVariable String id, HttpSession session) {
-        String sessionId = session.getId();
-        BenchmarkReport report = benchmarkService.getReport(sessionId, id);
+    public ResponseEntity<BenchmarkReport> getBenchmarkReport(@PathVariable String id) {
+        BenchmarkReport report = benchmarkService.getReport(id);
         if (report != null) {
             return ResponseEntity.ok(report);
         }
@@ -122,15 +117,13 @@ public class ExportController {
     }
 
     /**
-     * Gets all benchmark reports for the current session.
+     * Gets all benchmark reports.
      * 
-     * @param session HTTP session for user isolation
-     * @return List of all reports in this session
+     * @return List of all reports
      */
     @GetMapping("/benchmark/results")
-    public ResponseEntity<List<BenchmarkReport>> getAllBenchmarkReports(HttpSession session) {
-        String sessionId = session.getId();
-        List<BenchmarkReport> reports = benchmarkService.getAllReports(sessionId);
+    public ResponseEntity<List<BenchmarkReport>> getAllBenchmarkReports() {
+        List<BenchmarkReport> reports = benchmarkService.getAllReports();
         return ResponseEntity.ok(reports);
     }
 
@@ -191,16 +184,13 @@ public class ExportController {
      * 
      * @param id Benchmark report ID
      * @param format Export format (csv or json)
-     * @param session HTTP session for user isolation
      * @return Exported data
      */
     @GetMapping("/benchmark/export/{id}")
     public ResponseEntity<String> exportBenchmark(@PathVariable String id, 
-                                                  @RequestParam(defaultValue = "csv") String format,
-                                                  HttpSession session) {
+                                                  @RequestParam(defaultValue = "csv") String format) {
         try {
-            String sessionId = session.getId();
-            BenchmarkReport report = benchmarkService.getReport(sessionId, id);
+            BenchmarkReport report = benchmarkService.getReport(id);
             if (report == null) {
                 return ResponseEntity.notFound().build();
             }
@@ -248,4 +238,3 @@ public class ExportController {
         return result;
     }
 }
-

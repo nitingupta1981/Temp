@@ -9,57 +9,40 @@ import com.algorithmcomparison.util.AlgorithmRecommendationEngine;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Service for managing datasets with session-based isolation.
+ * Service for managing datasets.
  * 
  * Provides functionality for:
  * - Generating datasets with various characteristics
- * - Storing and retrieving datasets per user session
+ * - Storing and retrieving datasets
  * - Analyzing dataset properties
  * - Getting algorithm recommendations
  * 
- * Each user session has its own isolated dataset storage.
- * Datasets are automatically cleaned up when sessions expire.
- * 
  * @author Algorithm Comparison Team
- * @version 2.0
+ * @version 1.0 (Simplified - single-user)
  */
 @Service
 public class DatasetService {
 
-    // Session-based storage: sessionId -> (datasetId -> Dataset)
-    // Using ConcurrentHashMap for thread-safety
-    private final Map<String, Map<String, Dataset>> sessionDatasetStore = new ConcurrentHashMap<>();
+    // Simple in-memory storage: datasetId -> Dataset
+    private final Map<String, Dataset> datasetStore = new HashMap<>();
     
-    // Benchmark dataset counter per session: sessionId -> counter
-    private final Map<String, Integer> sessionBenchmarkCounters = new ConcurrentHashMap<>();
+    // Benchmark dataset counter
+    private int benchmarkCounter = 0;
 
     /**
-     * Gets or creates a dataset store for a session.
+     * Gets and increments the benchmark counter.
      * 
-     * @param sessionId The session ID
-     * @return Map of datasets for this session
-     */
-    private Map<String, Dataset> getSessionStore(String sessionId) {
-        return sessionDatasetStore.computeIfAbsent(sessionId, k -> new ConcurrentHashMap<>());
-    }
-    
-    /**
-     * Gets and increments the benchmark counter for a session.
-     * 
-     * @param sessionId The session ID
      * @return Next benchmark sequence number
      */
-    private int getNextBenchmarkSequence(String sessionId) {
-        return sessionBenchmarkCounters.merge(sessionId, 1, Integer::sum);
+    private int getNextBenchmarkSequence() {
+        return ++benchmarkCounter;
     }
 
     /**
      * Generates a new dataset based on type and size.
      * 
-     * @param sessionId The user's session ID
      * @param type Dataset type: RANDOM, SORTED, or REVERSE_SORTED
      * @param size Number of elements
      * @param minValue Minimum value range (for integers)
@@ -67,7 +50,7 @@ public class DatasetService {
      * @param dataType Data type: INTEGER or STRING
      * @return Generated dataset
      */
-    public Dataset generateDataset(String sessionId, String type, int size, int minValue, int maxValue, String dataType) {
+    public Dataset generateDataset(String type, int size, int minValue, int maxValue, String dataType) {
         Dataset dataset;
         
         if ("STRING".equalsIgnoreCase(dataType)) {
@@ -103,52 +86,48 @@ public class DatasetService {
             dataset = new Dataset(data, type.toUpperCase());
         }
 
-        Map<String, Dataset> sessionStore = getSessionStore(sessionId);
-        sessionStore.put(dataset.getId(), dataset);
+        datasetStore.put(dataset.getId(), dataset);
         return dataset;
     }
 
     /**
-     * Generates a new dataset based on type and size (backwards compatible).
+     * Generates a new dataset based on type and size.
      * 
-     * @param sessionId The user's session ID
      * @param type Dataset type: RANDOM, SORTED, or REVERSE_SORTED
      * @param size Number of elements
      * @param minValue Minimum value range
      * @param maxValue Maximum value range
      * @return Generated dataset
      */
-    public Dataset generateDataset(String sessionId, String type, int size, int minValue, int maxValue) {
-        return generateDataset(sessionId, type, size, minValue, maxValue, "INTEGER");
+    public Dataset generateDataset(String type, int size, int minValue, int maxValue) {
+        return generateDataset(type, size, minValue, maxValue, "INTEGER");
     }
 
     /**
      * Generates a dataset with default value range [1, 10000].
      * 
-     * @param sessionId The user's session ID
      * @param type Dataset type
      * @param size Number of elements
      * @return Generated dataset
      */
-    public Dataset generateDataset(String sessionId, String type, int size) {
-        return generateDataset(sessionId, type, size, 1, 10000);
+    public Dataset generateDataset(String type, int size) {
+        return generateDataset(type, size, 1, 10000);
     }
 
     /**
      * Generates a dataset specifically for benchmarking with a descriptive name.
      * This helps users identify auto-generated benchmark datasets.
      * 
-     * @param sessionId The user's session ID
      * @param type Dataset type
      * @param size Number of elements
      * @param dataType Data type (INTEGER or STRING)
      * @return Generated dataset with benchmark naming
      */
-    public Dataset generateBenchmarkDataset(String sessionId, String type, int size, String dataType) {
-        Dataset dataset = generateDataset(sessionId, type, size, 1, 10000, dataType);
+    public Dataset generateBenchmarkDataset(String type, int size, String dataType) {
+        Dataset dataset = generateDataset(type, size, 1, 10000, dataType);
         
-        // Get sequence number for this session
-        int sequence = getNextBenchmarkSequence(sessionId);
+        // Get sequence number
+        int sequence = getNextBenchmarkSequence();
         
         // Update the name to indicate it's a benchmark dataset with data type and sequence
         String dataTypeLabel = "STRING".equals(dataset.getDataType()) ? "STR" : "INT";
@@ -156,113 +135,90 @@ public class DatasetService {
         dataset.setName(benchmarkName);
         
         // Re-store the dataset with updated name
-        Map<String, Dataset> sessionStore = getSessionStore(sessionId);
-        sessionStore.put(dataset.getId(), dataset);
+        datasetStore.put(dataset.getId(), dataset);
         
         return dataset;
     }
 
     /**
-     * Generates an INTEGER benchmark dataset (backwards compatible).
+     * Generates an INTEGER benchmark dataset.
      * 
-     * @param sessionId The user's session ID
      * @param type Dataset type
      * @param size Number of elements
      * @return Generated INTEGER dataset with benchmark naming
      */
-    public Dataset generateBenchmarkDataset(String sessionId, String type, int size) {
-        return generateBenchmarkDataset(sessionId, type, size, "INTEGER");
+    public Dataset generateBenchmarkDataset(String type, int size) {
+        return generateBenchmarkDataset(type, size, "INTEGER");
     }
 
     /**
      * Stores a custom dataset from user-provided data.
      * 
-     * @param sessionId The user's session ID
      * @param data Array of integers
      * @param name Optional name for the dataset
      * @return Stored dataset
      */
-    public Dataset storeCustomDataset(String sessionId, int[] data, String name) {
+    public Dataset storeCustomDataset(int[] data, String name) {
         String datasetName = (name != null && !name.isEmpty()) ? name : "CUSTOM";
         Dataset dataset = new Dataset(datasetName, data, "CUSTOM");
         
-        Map<String, Dataset> sessionStore = getSessionStore(sessionId);
-        sessionStore.put(dataset.getId(), dataset);
+        datasetStore.put(dataset.getId(), dataset);
         return dataset;
     }
 
     /**
      * Stores a custom dataset from user-provided string data.
      * 
-     * @param sessionId The user's session ID
      * @param data Array of strings
      * @param name Optional name for the dataset
      * @return Stored dataset
      */
-    public Dataset storeCustomDataset(String sessionId, String[] data, String name) {
+    public Dataset storeCustomDataset(String[] data, String name) {
         String datasetName = (name != null && !name.isEmpty()) ? name : "CUSTOM";
         Dataset dataset = new Dataset(datasetName, data, "CUSTOM");
         
-        Map<String, Dataset> sessionStore = getSessionStore(sessionId);
-        sessionStore.put(dataset.getId(), dataset);
+        datasetStore.put(dataset.getId(), dataset);
         return dataset;
     }
 
     /**
-     * Retrieves a dataset by ID from the user's session.
+     * Retrieves a dataset by ID.
      * 
-     * @param sessionId The user's session ID
      * @param datasetId The dataset ID
      * @return Dataset if found, null otherwise
      */
-    public Dataset getDataset(String sessionId, String datasetId) {
-        Map<String, Dataset> sessionStore = sessionDatasetStore.get(sessionId);
-        if (sessionStore == null) {
-            return null;
-        }
-        return sessionStore.get(datasetId);
+    public Dataset getDataset(String datasetId) {
+        return datasetStore.get(datasetId);
     }
 
     /**
-     * Gets all stored datasets for a user's session.
+     * Gets all stored datasets.
      * 
-     * @param sessionId The user's session ID
-     * @return List of all datasets in this session
+     * @return List of all datasets
      */
-    public List<Dataset> getAllDatasets(String sessionId) {
-        Map<String, Dataset> sessionStore = sessionDatasetStore.get(sessionId);
-        if (sessionStore == null) {
-            return new ArrayList<>();
-        }
-        return new ArrayList<>(sessionStore.values());
+    public List<Dataset> getAllDatasets() {
+        return new ArrayList<>(datasetStore.values());
     }
 
     /**
-     * Deletes a dataset by ID from the user's session.
+     * Deletes a dataset by ID.
      * 
-     * @param sessionId The user's session ID
      * @param datasetId The dataset ID
      * @return true if deleted, false if not found
      */
-    public boolean deleteDataset(String sessionId, String datasetId) {
-        Map<String, Dataset> sessionStore = sessionDatasetStore.get(sessionId);
-        if (sessionStore == null) {
-            return false;
-        }
-        return sessionStore.remove(datasetId) != null;
+    public boolean deleteDataset(String datasetId) {
+        return datasetStore.remove(datasetId) != null;
     }
 
     /**
      * Analyzes dataset characteristics.
      * 
-     * @param sessionId The user's session ID
      * @param datasetId The dataset ID
      * @return DatasetCharacteristics with analysis results
      * @throws IllegalArgumentException if dataset not found
-     * @throws UnsupportedOperationException if dataset type is not INTEGER
      */
-    public DatasetCharacteristics analyzeDataset(String sessionId, String datasetId) {
-        Dataset dataset = getDataset(sessionId, datasetId);
+    public DatasetCharacteristics analyzeDataset(String datasetId) {
+        Dataset dataset = getDataset(datasetId);
         if (dataset == null) {
             throw new IllegalArgumentException("Dataset not found: " + datasetId);
         }
@@ -290,13 +246,12 @@ public class DatasetService {
     /**
      * Gets algorithm recommendation for a dataset.
      * 
-     * @param sessionId The user's session ID
      * @param datasetId The dataset ID
      * @param operationType "SORT" or "SEARCH"
      * @return Algorithm recommendation
      */
-    public AlgorithmRecommendation getRecommendation(String sessionId, String datasetId, String operationType) {
-        DatasetCharacteristics characteristics = analyzeDataset(sessionId, datasetId);
+    public AlgorithmRecommendation getRecommendation(String datasetId, String operationType) {
+        DatasetCharacteristics characteristics = analyzeDataset(datasetId);
         
         if ("SEARCH".equalsIgnoreCase(operationType)) {
             return AlgorithmRecommendationEngine.recommendSearchingAlgorithm(characteristics);
@@ -306,51 +261,19 @@ public class DatasetService {
     }
 
     /**
-     * Clears all datasets for a specific session.
-     * 
-     * @param sessionId The user's session ID
-     */
-    public void clearSessionDatasets(String sessionId) {
-        sessionDatasetStore.remove(sessionId);
-        sessionBenchmarkCounters.remove(sessionId);
-    }
-
-    /**
-     * Clears all stored datasets (admin function).
+     * Clears all stored datasets.
      */
     public void clearAllDatasets() {
-        sessionDatasetStore.clear();
+        datasetStore.clear();
+        benchmarkCounter = 0;
     }
 
     /**
-     * Gets the total number of stored datasets for a session.
+     * Gets the total number of stored datasets.
      * 
-     * @param sessionId The user's session ID
-     * @return Dataset count for this session
+     * @return Dataset count
      */
-    public int getDatasetCount(String sessionId) {
-        Map<String, Dataset> sessionStore = sessionDatasetStore.get(sessionId);
-        return sessionStore != null ? sessionStore.size() : 0;
-    }
-
-    /**
-     * Gets the total number of active sessions.
-     * 
-     * @return Number of sessions with datasets
-     */
-    public int getActiveSessionCount() {
-        return sessionDatasetStore.size();
-    }
-
-    /**
-     * Gets the total number of datasets across all sessions.
-     * 
-     * @return Total dataset count
-     */
-    public int getTotalDatasetCount() {
-        return sessionDatasetStore.values().stream()
-                .mapToInt(Map::size)
-                .sum();
+    public int getDatasetCount() {
+        return datasetStore.size();
     }
 }
-
